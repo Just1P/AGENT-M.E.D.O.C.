@@ -1,0 +1,15 @@
+# Documentation locale et guide assistant (hors livrable public)
+/CLAUDE.md
+/docs/
+
+# Vercel
+.vercel/
+
+# Config locale de l'éditeur / assistant
+/.claude/
+/.serena/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

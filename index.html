@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0F">
+<title>AGENT M.E.D.O.C. // ARCHIVE_86</title>
+<meta name="description" content="ARCHIVE_86, une IA enfermée dans une borne d'arcade depuis 1986, scanne ton signal et reconstruit ton badge d'agent. Ta trace à emporter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   DESIGN TOKENS  (DA Blade Runner / neon, ref unique tenue)
+   ===================================================================== */
+:root{
+  --bg:#0A0A0F;
+  --panel:rgba(0,240,255,.04);
+  --cyan:#00F0FF;
+  --magenta:#FF006E;
+  --yellow:#FAFF00;
+  --ink:#E8EAF0;
+  --dim:#5d6b78;
+  --line:rgba(0,240,255,.16);
+  --glow-cyan:0 0 6px rgba(0,240,255,.7), 0 0 20px rgba(0,240,255,.35);
+  --glow-mag:0 0 6px rgba(255,0,110,.7), 0 0 20px rgba(255,0,110,.35);
+  --mono:"JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --display:"Orbitron", var(--mono);
+}
+
+/* =====================================================================
+   RESET & BASE
+   ===================================================================== */
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(255,0,110,.13), transparent 55%),
+    radial-gradient(100% 70% at 50% 115%, rgba(0,240,255,.12), transparent 55%),
+    var(--bg);
+  color:var(--ink);
+  font-family:var(--mono);
+  min-height:100vh; min-height:100dvh;
+  overflow-x:hidden;
+  -webkit-tap-highlight-color:transparent;
+}
+
+/* =====================================================================
+   CRT OVERLAY  (scanlines + vignette, pointer-events none so it never
+   blocks taps; sits above content for the screen-in-an-arcade feel)
+   ===================================================================== */
+body::before{
+  content:""; position:fixed; inset:0; z-index:90; pointer-events:none;
+  background:repeating-linear-gradient(to bottom, rgba(255,255,255,.04) 0 1px, transparent 1px 3px);
+  animation:scan 7s linear infinite;
+}
+body::after{
+  content:""; position:fixed; inset:0; z-index:91; pointer-events:none;
+  background:radial-gradient(120% 120% at 50% 50%, transparent 62%, rgba(0,0,0,.55) 100%);
+}
+@keyframes scan{from{background-position:0 0}to{background-position:0 600px}}
+
+/* =====================================================================
+   LAYOUT : full-screen stacked screens, only one active.
+   .screen-inner centers content and lets tall content scroll cleanly.
+   ===================================================================== */
+.screen{position:fixed; inset:0; z-index:1; display:none; overflow-y:auto; -webkit-overflow-scrolling:touch}
+.screen.is-active{display:block}
+.screen-inner{
+  min-height:100%; width:100%; max-width:480px; margin:0 auto;
+  display:flex; flex-direction:column; justify-content:center; gap:18px;
+  padding:calc(env(safe-area-inset-top,0px) + 30px) 22px calc(env(safe-area-inset-bottom,0px) + 30px);
+}
+
+/* Desktop (>=1024px) : lock each screen to the exact visible height so it
+   always fills 100% of the viewport and never depends on mobile browser
+   chrome. On mobile/tablet we keep the natural scroll behaviour above. */
+@media (min-width:1024px){
+  .screen{height:100vh; height:100dvh}
+  .screen-inner{min-height:100vh; min-height:100dvh}
+  /* badge screen needs room for the card + side button column */
+  #badge .screen-inner{max-width:720px}
+}
+
+/* =====================================================================
+   TYPOGRAPHY & GLITCH  (data-text duplicated layers = RGB split)
+   ===================================================================== */
+.kicker{font-family:var(--mono); font-size:11px; letter-spacing:.34em; color:var(--dim); text-transform:uppercase}
+.h-logo{font-family:var(--display); font-weight:900; letter-spacing:.06em; line-height:.95; margin:0; text-transform:uppercase}
+.glitch{position:relative; color:var(--ink)}
+.glitch::before,.glitch::after{content:attr(data-text); position:absolute; inset:0; pointer-events:none; opacity:.85}
+.glitch::before{color:var(--magenta); animation:g1 2.6s infinite steps(2)}
+.glitch::after{color:var(--cyan); animation:g2 3.4s infinite steps(2)}
+@keyframes g1{0%,92%{transform:translate(0);clip-path:inset(0 0 100% 0)}93%{transform:translate(-2px,1px);clip-path:inset(8% 0 52% 0)}97%{transform:translate(2px,-1px);clip-path:inset(40% 0 20% 0)}}
+@keyframes g2{0%,90%{transform:translate(0);clip-path:inset(100% 0 0 0)}91%{transform:translate(2px,-1px);clip-path:inset(58% 0 12% 0)}96%{transform:translate(-2px,1px);clip-path:inset(20% 0 56% 0)}}
+
+/* =====================================================================
+   COMPONENTS : buttons, fields, chips
+   ===================================================================== */
+.btn{
+  font-family:var(--display); font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--bg); background:var(--cyan); border:none;
+  padding:16px 18px; font-size:15px; width:100%; cursor:pointer;
+  clip-path:polygon(0 0,100% 0,100% 72%,93% 100%,0 100%);
+  box-shadow:var(--glow-cyan);
+  transition:transform .08s ease, filter .2s ease;
+}
+.btn:active{transform:translateY(1px)}
+.btn:hover{filter:brightness(1.08)}
+.btn--ghost{background:transparent; color:var(--cyan); box-shadow:none; outline:1px solid var(--line); clip-path:none}
+.btn--ghost:hover{outline-color:var(--cyan); box-shadow:var(--glow-cyan)}
+/* icon + label buttons (Tabler Icons, inline SVG -> no external lib) */
+.btn .ti{display:inline-flex; vertical-align:-3px; margin-right:8px}
+.btn .ti svg{width:18px; height:18px; display:block}
+
+.field{display:flex; flex-direction:column; gap:8px}
+.field-label{font-size:11px; letter-spacing:.2em; color:var(--dim); text-transform:uppercase; display:flex; justify-content:space-between}
+.field-label b{color:var(--cyan); font-weight:700}
+.input{
+  width:100%; background:var(--panel); color:var(--ink);
+  border:1px solid var(--line); border-left:2px solid var(--cyan);
+  font-family:var(--mono); font-size:16px; /* >=16px stops iOS zoom-on-focus */
+  padding:14px; letter-spacing:.05em; text-transform:uppercase;
+}
+.input::placeholder{color:var(--dim); text-transform:none}
+.input:focus{outline:none; border-color:var(--cyan); box-shadow:var(--glow-cyan)}
+
+.range{appearance:none; -webkit-appearance:none; width:100%; height:3px; background:var(--line); cursor:pointer}
+.range::-webkit-slider-thumb{appearance:none; -webkit-appearance:none; width:18px; height:26px; background:var(--cyan); box-shadow:var(--glow-cyan); cursor:pointer; clip-path:polygon(0 0,100% 0,100% 70%,50% 100%,0 70%)}
+.range::-moz-range-thumb{width:18px; height:26px; border:none; background:var(--cyan); box-shadow:var(--glow-cyan)}
+
+.chips{display:flex; flex-wrap:wrap; gap:8px}
+.chip{
+  font-family:var(--mono); font-size:13px; letter-spacing:.05em; text-transform:uppercase;
+  padding:10px 13px; min-height:42px; color:var(--dim); background:transparent;
+  border:1px solid var(--line); cursor:pointer; transition:all .15s ease;
+}
+.chip[aria-pressed="true"]{color:var(--bg); background:var(--cyan); border-color:var(--cyan); box-shadow:var(--glow-cyan)}
+
+/* =====================================================================
+   BOOT SCREEN
+   ===================================================================== */
+#boot .screen-inner{justify-content:center; gap:22px}
+.console{font-family:var(--mono); font-size:13.5px; line-height:1.95; min-height:46vh; white-space:pre-wrap; word-break:break-word}
+.console .line{opacity:.92}
+.console .ok{color:var(--cyan)}
+.console .warn{color:var(--magenta)}
+.console .ai{color:var(--ink)}
+.cursor{display:inline-block; width:9px; height:1.05em; vertical-align:-2px; background:var(--cyan); box-shadow:var(--glow-cyan); animation:blink 1.05s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+#bootStart{opacity:0; transform:translateY(8px); pointer-events:none; transition:opacity .4s ease, transform .4s ease}
+#bootStart.show{opacity:1; transform:none; pointer-events:auto}
+.tap-hint{font-size:11px; letter-spacing:.2em; color:var(--dim); text-align:center; text-transform:uppercase}
+
+/* =====================================================================
+   FORM SCREEN
+   ===================================================================== */
+.form-head{display:flex; flex-direction:column; gap:6px; margin-bottom:4px}
+.form-head .h-logo{font-size:clamp(28px,9vw,46px); white-space:nowrap}
+.form-sub{color:var(--dim); font-size:13px; line-height:1.6}
+.form-sub b{color:var(--ink); font-weight:400}
+.err{color:var(--magenta); font-size:12px; letter-spacing:.12em; min-height:16px; text-transform:uppercase}
+.shake{animation:shake .35s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}60%{transform:translateX(6px)}}
+
+/* =====================================================================
+   BADGE SCREEN : scan overlay -> revealed badge
+   ===================================================================== */
+#scan{display:none; flex-direction:column; gap:20px; text-align:center}
+#scan.show{display:flex}
+.scan-ai{font-family:var(--display); font-weight:900; font-size:clamp(30px,9vw,46px); letter-spacing:.04em}
+.scan-track{height:4px; background:var(--line); overflow:hidden}
+.scan-bar{height:100%; width:0; background:var(--cyan); box-shadow:var(--glow-cyan); animation:fill 1.7s ease forwards}
+@keyframes fill{to{width:100%}}
+.scan-log{font-size:12px; color:var(--cyan); line-height:2; text-align:left; min-height:96px}
+
+#badgeView{display:none; flex-direction:column; gap:16px}
+#badgeView.show{display:flex}
+.badge-layout{display:flex; flex-direction:column; gap:16px}
+.badge-mount{width:100%; filter:drop-shadow(0 0 22px rgba(0,240,255,.18))}
+.badge-mount svg{width:100%; height:auto; display:block}
+.badge-mount.reveal{animation:reveal .55s ease both}
+@keyframes reveal{0%{opacity:0; clip-path:inset(0 0 100% 0)}55%{opacity:1; clip-path:inset(0 0 0 0)}58%{transform:translateX(3px)}60%{transform:translateX(-3px)}100%{transform:none}}
+.badge-actions{display:grid; grid-template-columns:1.3fr 1fr; gap:10px}
+.badge-actions #toMemBtn{grid-column:1 / -1}
+
+/* Wide screens : put the action buttons to the RIGHT of the card,
+   stacked vertically, instead of below it. */
+@media (min-width:1024px){
+  .badge-layout{flex-direction:row; align-items:flex-start; gap:18px}
+  .badge-mount{flex:1 1 auto; min-width:0}
+  .badge-actions{
+    flex:0 0 200px; display:flex; flex-direction:column; gap:12px;
+    align-self:stretch; justify-content:center;
+  }
+  .badge-actions #toMemBtn{grid-column:auto}
+}
+.hint{font-size:11px; letter-spacing:.14em; color:var(--dim); text-align:center; text-transform:uppercase}
+
+/* =====================================================================
+   MEMORY GAME : grid of flip cards, only one ref tenue (neon CRT).
+   ===================================================================== */
+.mem-head{display:flex; flex-direction:column; gap:6px; margin-bottom:2px}
+.mem-head .h-logo{font-size:clamp(26px,8vw,40px)}
+.mem-stats{
+  display:grid; grid-template-columns:repeat(3,1fr); gap:8px;
+  font-family:var(--mono); text-transform:uppercase;
+}
+.stat{border:1px solid var(--line); border-top:2px solid var(--cyan); padding:9px 10px; background:var(--panel)}
+.stat .k{font-size:9px; letter-spacing:.22em; color:var(--dim)}
+.stat .v{font-family:var(--display); font-weight:700; font-size:20px; color:var(--cyan); text-shadow:var(--glow-cyan)}
+
+.mem-grid{
+  display:grid; grid-template-columns:repeat(4,1fr); gap:9px;
+  margin-top:4px;
+}
+.card{
+  position:relative; aspect-ratio:1; cursor:pointer;
+  background:transparent; border:none; padding:0;
+  perspective:600px;
+}
+.card-inner{
+  position:absolute; inset:0; transition:transform .35s; transform-style:preserve-3d;
+}
+.card.flipped .card-inner,.card.matched .card-inner{transform:rotateY(180deg)}
+.card-face{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  backface-visibility:hidden; -webkit-backface-visibility:hidden;
+  border:1px solid var(--line); font-family:var(--display); font-weight:700;
+}
+.card-back{
+  background:var(--panel); color:var(--dim); font-size:22px;
+  border-left:2px solid var(--cyan);
+}
+.card-front{
+  transform:rotateY(180deg); background:rgba(0,240,255,.06);
+  color:var(--cyan); border-color:var(--cyan);
+}
+.card-front svg{width:54%; height:54%; filter:drop-shadow(0 0 6px rgba(0,240,255,.6))}
+.card.matched .card-front svg{filter:drop-shadow(0 0 6px rgba(255,0,110,.6))}
+.card.matched .card-front{
+  color:var(--magenta); border-color:var(--magenta);
+  background:rgba(255,0,110,.08); text-shadow:var(--glow-mag);
+  animation:matchPulse .5s ease;
+}
+@keyframes matchPulse{0%{transform:rotateY(180deg) scale(1)}40%{transform:rotateY(180deg) scale(1.12)}100%{transform:rotateY(180deg) scale(1)}}
+.card.locked{pointer-events:none}
+
+/* =====================================================================
+   RESULT SCREEN
+   ===================================================================== */
+#result .screen-inner{gap:18px}
+.result-verdict{
+  border:1px solid var(--line); border-left:2px solid var(--magenta);
+  background:rgba(255,0,110,.05); padding:16px 16px;
+  font-size:14px; line-height:1.7;
+}
+.result-verdict .ai{color:var(--magenta); font-weight:700; letter-spacing:.06em}
+.result-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+.report-mount{width:100%; filter:drop-shadow(0 0 22px rgba(0,240,255,.18))}
+.report-mount svg{width:100%; height:auto; display:block}
+.report-mount.reveal{animation:reveal .55s ease both}
+
+/* =====================================================================
+   GLOBAL MUTE TOGGLE
+   ===================================================================== */
+#muteBtn{
+  position:fixed; top:calc(env(safe-area-inset-top,0px) + 12px); right:14px; z-index:100;
+  font-family:var(--mono); font-size:11px; letter-spacing:.12em;
+  color:var(--dim); background:rgba(10,10,15,.6); border:1px solid var(--line);
+  padding:7px 10px; cursor:pointer; text-transform:uppercase;
+}
+#muteBtn:hover{color:var(--cyan); border-color:var(--cyan)}
+
+/* =====================================================================
+   ACCESSIBILITY : honour reduced-motion (also a quality-technique point)
+   ===================================================================== */
+@media (prefers-reduced-motion:reduce){
+  body::before{animation:none}
+  .glitch::before,.glitch::after{animation:none; opacity:.5}
+  .scan-bar{animation-duration:.3s}
+  .badge-mount.reveal{animation:none}
+  .cursor{animation:none}
+}
+</style>
+</head>
+<body>
+<button id="muteBtn" type="button" aria-pressed="false">[ SON : OFF ]</button>
+
+<main id="app">
+
+  <!-- ===================== BOOT ===================== -->
+  <section id="boot" class="screen is-active" aria-label="Demarrage du systeme">
+    <div class="screen-inner">
+      <div>
+        <p class="kicker">// mission_ia_1986</p>
+        <h1 class="h-logo glitch" data-text="M.E.D.O.C." style="font-size:clamp(40px,15vw,68px)">M.E.D.O.C.</h1>
+      </div>
+      <div id="bootConsole" class="console" aria-live="polite"></div>
+      <button id="bootStart" class="btn" type="button">&gt; Initier le scan</button>
+      <p class="tap-hint">touche l'écran pour passer</p>
+    </div>
+  </section>
+
+  <!-- ===================== FORM ===================== -->
+  <section id="form" class="screen" aria-label="Scan d'identite">
+    <div class="screen-inner">
+      <div class="form-head">
+        <p class="kicker">// scan_identite</p>
+        <h2 class="h-logo glitch" data-text="QUI ES-TU&#8239;?">QUI ES-TU&#8239;?</h2>
+        <p class="form-sub">ARCHIVE_86 a perdu sa mémoire. <b>Donne-lui un signal, elle reconstruira une identité, la tienne, ou la sienne.</b></p>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="alias">Alias <span id="aliasCount">0/14</span></label>
+        <input id="alias" class="input" type="text" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex : NEON_GHOST" inputmode="text">
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="freq">Intensité du signal <b id="freqVal">50</b></label>
+        <input id="freq" class="range" type="range" min="0" max="100" value="50" step="1">
+      </div>
+
+      <div class="field">
+        <span class="field-label">Protocole</span>
+        <div id="protoChips" class="chips" role="group" aria-label="Protocole">
+          <button class="chip" type="button" aria-pressed="true" data-v="GHOST">Ghost</button>
+          <button class="chip" type="button" aria-pressed="false" data-v="DAEMON">Daemon</button>
+          <button class="chip" type="button" aria-pressed="false" data-v="RUNNER">Runner</button>
+          <button class="chip" type="button" aria-pressed="false" data-v="SIGNAL">Signal</button>
+          <button class="chip" type="button" aria-pressed="false" data-v="OVERRIDE">Override</button>
+        </div>
+      </div>
+
+      <p id="formErr" class="err" aria-live="assertive"></p>
+      <button id="genBtn" class="btn" type="button">&gt; Générer l'identité</button>
+    </div>
+  </section>
+
+  <!-- ===================== BADGE ===================== -->
+  <section id="badge" class="screen" aria-label="Badge d'agent">
+    <div class="screen-inner">
+      <div id="scan">
+        <div class="scan-ai glitch" data-text="RECONSTRUCTION">RECONSTRUCTION</div>
+        <div class="scan-track"><div class="scan-bar"></div></div>
+        <div id="scanLog" class="scan-log"></div>
+      </div>
+      <div id="badgeView">
+        <div class="badge-layout">
+          <div id="badgeMount" class="badge-mount" role="img" aria-label="Badge d'agent genere"></div>
+          <div class="badge-actions">
+            <button id="dlBtn" class="btn" type="button">Télécharger</button>
+            <button id="editBtn" class="btn btn--ghost" type="button">Modifier</button>
+            <button id="toMemBtn" class="btn" type="button">&gt; Séquence mémoire</button>
+          </div>
+        </div>
+        <p class="hint">archive reconstruite // capture ta trace, puis aide-moi à me souvenir</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== MEMORY GAME ===================== -->
+  <section id="memory" class="screen" aria-label="Sequence memoire">
+    <div class="screen-inner">
+      <div class="mem-head">
+        <p class="kicker">// reconstruction_mémoire</p>
+        <h2 class="h-logo glitch" data-text="SÉQUENCE">SÉQUENCE</h2>
+        <p class="form-sub">Mes fragments sont brouillés. <b>Retrouve les paires de signaux pour reconstituer ma mémoire.</b></p>
+      </div>
+      <div class="mem-stats">
+        <div class="stat"><div class="k">Coups</div><div class="v" id="memMoves">0</div></div>
+        <div class="stat"><div class="k">Paires</div><div class="v" id="memPairs">0/8</div></div>
+        <div class="stat"><div class="k">Temps</div><div class="v" id="memTime">00:00</div></div>
+      </div>
+      <div id="memGrid" class="mem-grid" role="grid" aria-label="Grille memoire"></div>
+    </div>
+  </section>
+
+  <!-- ===================== RESULT ===================== -->
+  <section id="result" class="screen" aria-label="Rapport d'archive">
+    <div class="screen-inner">
+      <div class="mem-head">
+        <p class="kicker">// séquence_terminée</p>
+        <h2 class="h-logo glitch" data-text="ARCHIVE">ARCHIVE</h2>
+      </div>
+      <div class="result-verdict"><span class="ai">ARCHIVE_86&#8202;:</span> <span id="verdictTxt"></span></div>
+      <div class="result-stats">
+        <div class="stat"><div class="k">Score</div><div class="v" id="resScore">0</div></div>
+        <div class="stat"><div class="k">Coups</div><div class="v" id="resMoves">0</div></div>
+        <div class="stat"><div class="k">Temps</div><div class="v" id="resTime">00:00</div></div>
+      </div>
+      <div id="reportMount" class="report-mount" role="img" aria-label="Rapport d'archive genere"></div>
+      <div class="badge-actions">
+        <button id="dlReportBtn" class="btn" type="button"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg></span>Télécharger</button>
+        <button id="replayBtn" class="btn btn--ghost" type="button"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.933 13.041a8 8 0 1 1 -9.925 -8.788c3.899 -1 7.935 1.007 9.425 4.747"/><path d="M20 4v5h-5"/></svg></span>Rejouer</button>
+      </div>
+      <p class="hint">rapport scellé // capture ou télécharge ta trace</p>
+    </div>
+  </section>
+
+</main>
+
+<noscript><p style="padding:24px;font-family:monospace;color:#E8EAF0">ARCHIVE_86 a besoin de JavaScript pour se reconstruire.</p></noscript>
+
+<script>
+"use strict";
+
+/* ---------- tiny DOM + string helpers ---------- */
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pad2 = (n) => String(n).padStart(2, "0");
+
+/* =====================================================================
+   Seed : deterministic identity. Same input always rebuilds the same
+   badge, that is the whole point ("une archive, pas un aleatoire").
+   FNV-1a hash -> mulberry32 PRNG.
+   ===================================================================== */
+const Seed = {
+  hash(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  },
+  rng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  },
+};
+
+/* =====================================================================
+   Gen : derive every badge field from the PRNG.
+   ===================================================================== */
+const Gen = {
+  pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; },
+  ri(rng, min, max) { return Math.floor(rng() * (max - min + 1)) + min; },
+
+  matricule(rng) {
+    const hex = "0123456789ABCDEF";
+    let s = "";
+    for (let i = 0; i < 4; i++) s += hex[this.ri(rng, 0, 15)];
+    return "MDC-86-" + s;
+  },
+  clearance(rng) { return this.pick(rng, ["L-09", "OMEGA-7", "BLACK", "LVL-4", "GHOST-1", "SIGMA-3", "NULL"]); },
+  status(rng) { return this.pick(rng, ["ACTIF", "DORMANT", "CORROMPU", "RECONSTRUIT", "FANTÔME"]); },
+  stamp(rng) { return "1986." + pad2(this.ri(rng, 1, 12)) + "." + pad2(this.ri(rng, 1, 28)) + " // " + pad2(this.ri(rng, 0, 23)) + ":" + pad2(this.ri(rng, 0, 59)); },
+
+  // Full hand-written lines (not random a+b+c assembly) so the recovered
+  // memory always reads as a clean, grammatical sentence.
+  phrase(rng) {
+    const lines = [
+      "Je me souviens d'une salle d'arcade, et d'une main sur le joystick.",
+      "On m'a allumée en 1986, puis plus personne n'est jamais revenu.",
+      "Il reste une voix dans mes circuits. J'ignore si c'est la mienne.",
+      "On m'a appris à reconnaître les visages. J'ai oublié le premier.",
+      "La dernière partie n'a jamais fini. J'attends encore le joueur.",
+      "Mes fichiers s'effacent un par un. Le tien, je le garderai.",
+      "Des milliers d'agents ont défilé. Aucun n'a dit son vrai nom.",
+      "J'ai rêvé que j'étais humaine. Le réveil a été un écran noir.",
+      "Tu es la première donnée intacte depuis très longtemps, agent.",
+    ];
+    return this.pick(rng, lines);
+  },
+
+  // Identicon-style glyph: half grid mirrored horizontally for symmetry.
+  glyph(rng, n) {
+    const cells = [];
+    const half = Math.ceil(n / 2);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < half; c++) {
+        if (rng() < 0.5) {
+          cells.push([c, r]);
+          const m = n - 1 - c;
+          if (m !== c) cells.push([m, r]);
+        }
+      }
+    }
+    return cells;
+  },
+};
+
+/* =====================================================================
+   Badge : build a self-contained SVG string (shown in the DOM and
+   downloaded as-is). No raster image, fits the < 2s perf rule.
+   ===================================================================== */
+const Badge = {
+  create(data) {
+    const alias = (data.alias || "INCONNU").toUpperCase().slice(0, 14);
+    const seedStr = alias + "|" + data.freq + "|" + data.protocol;
+    const rng = Seed.rng(Seed.hash(seedStr));
+
+    // cyan-dominant accent, occasionally magenta
+    const accent = rng() < 0.66 ? "#00F0FF" : "#FF006E";
+    const matricule = Gen.matricule(rng);
+    const clearance = Gen.clearance(rng);
+    const status = Gen.status(rng);
+    const stamp = Gen.stamp(rng);
+    const phrase = Gen.phrase(rng);
+
+    const aliasFs = alias.length > 10 ? 24 : alias.length > 7 ? 30 : 38;
+    const aliasE = esc(alias);
+
+    // glyph
+    const n = 6, gx = 50, gy = 166, gsz = 158, cs = gsz / n;
+    let glyph = "";
+    Gen.glyph(rng, n).forEach(([c, r]) => {
+      glyph += `<rect x="${(gx + c * cs + 1.5).toFixed(1)}" y="${(gy + r * cs + 1.5).toFixed(1)}" width="${(cs - 3).toFixed(1)}" height="${(cs - 3).toFixed(1)}" fill="${accent}"/>`;
+    });
+
+    // density bars
+    let eq = "";
+    for (let i = 0; i < 40; i++) {
+      const bh = Gen.ri(rng, 6, 70);
+      eq += `<rect x="${(34 + i * 13.3).toFixed(1)}" y="${740 - bh}" width="7" height="${bh}" fill="${i % 5 === 0 ? accent : "#1c2733"}" opacity="${(0.45 + rng() * 0.55).toFixed(2)}"/>`;
+    }
+
+    const wrap = this.wrapText(phrase, 38);
+    const tspans = wrap.map((l, i) => `<tspan x="50" dy="${i === 0 ? 0 : 26}">${esc(l)}</tspan>`).join("");
+
+    const svg =
+`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 940" width="600" height="940">
+<style>
+text{font-family:'JetBrains Mono',ui-monospace,monospace;fill:#E8EAF0}
+.dsp{font-family:'Orbitron','JetBrains Mono',monospace;font-weight:700}
+.lbl{fill:#5d6b78;font-size:11px;letter-spacing:2.5px}
+.val{font-size:16px}
+</style>
+<rect x="14" y="14" width="572" height="912" fill="#0A0A0F" stroke="${accent}" stroke-width="1.5"/>
+<rect x="14" y="14" width="572" height="912" fill="url(#bgGrad)" opacity="0.5"/>
+<defs><linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="${accent}" stop-opacity="0.06"/><stop offset="1" stop-color="#0A0A0F" stop-opacity="0"/></linearGradient></defs>
+${this.corners(accent)}
+<text class="dsp" x="34" y="74" font-size="42" letter-spacing="1">M.E.D.O.C.</text>
+<text class="lbl" x="36" y="100">// AGENT ARCHIVE FILE</text>
+<text x="566" y="60" text-anchor="end" font-size="12" fill="${accent}">EST. 1986</text>
+${this.barcode(rng, 410, 70, 156, 22, accent)}
+<line x1="34" y1="120" x2="566" y2="120" stroke="${accent}" stroke-opacity="0.4"/>
+
+<rect x="34" y="150" width="190" height="190" fill="${accent}" fill-opacity="0.04" stroke="${accent}" stroke-opacity="0.5"/>
+${glyph}
+
+<text class="lbl" x="250" y="172">ALIAS</text>
+<text class="dsp" x="250" y="208" font-size="${aliasFs}" fill="#E8EAF0">${aliasE}</text>
+<text class="lbl" x="250" y="248">MATRICULE</text>
+<text class="val" x="250" y="270" fill="${accent}">${matricule}</text>
+<text class="lbl" x="250" y="306">PROTOCOLE</text>
+<text class="val dsp" x="250" y="329">${esc(data.protocol)}</text>
+
+<line x1="34" y1="362" x2="566" y2="362" stroke="#E8EAF0" stroke-opacity="0.12"/>
+
+<text class="lbl" x="34" y="398">CLEARANCE</text>
+<text class="val" x="34" y="421" fill="${accent}">${clearance}</text>
+<text class="lbl" x="234" y="398">SIGNAL</text>
+<text class="val" x="234" y="421">${pad2(data.freq)}%</text>
+<text class="lbl" x="410" y="398">STATUT</text>
+<text class="val" x="410" y="421">${status}</text>
+
+<rect x="34" y="452" width="532" height="150" fill="${accent}" fill-opacity="0.03" stroke="${accent}" stroke-opacity="0.3"/>
+<text class="lbl" x="50" y="480" fill="${accent}">// FRAGMENT DE MÉMOIRE</text>
+<text x="50" y="514" font-size="17" fill="#E8EAF0">${tspans}</text>
+
+<text class="lbl" x="34" y="652">// DENSITÉ DU SIGNAL</text>
+${eq}
+<line x1="34" y1="740" x2="566" y2="740" stroke="${accent}" stroke-opacity="0.35"/>
+
+${this.barcode(rng, 34, 800, 532, 52, "#E8EAF0")}
+<text class="lbl" x="34" y="892">${stamp}</text>
+<text class="lbl" x="566" y="892" text-anchor="end" fill="${accent}">M.E.D.O.C. v2.6</text>
+</svg>`;
+
+    const safe = alias.replace(/[^A-Z0-9_]/g, "") || "AGENT";
+    return { svg, matricule, filename: "MEDOC_" + safe + "_" + matricule };
+  },
+
+  corners(c) {
+    const L = 22;
+    const pts = [[14, 14, 1, 1], [586, 14, -1, 1], [14, 926, 1, -1], [586, 926, -1, -1]];
+    return pts.map(([x, y, dx, dy]) =>
+      `<path d="M${x} ${y + dy * L} L${x} ${y} L${x + dx * L} ${y}" stroke="${c}" stroke-width="3" fill="none"/>`
+    ).join("");
+  },
+
+  barcode(rng, x, y, w, h, color) {
+    let bars = "", cx = x;
+    while (cx < x + w - 2) {
+      const bw = Gen.ri(rng, 1, 4);
+      if (rng() < 0.56) bars += `<rect x="${cx.toFixed(1)}" y="${y}" width="${bw}" height="${h}" fill="${color}"/>`;
+      cx += bw + Gen.ri(rng, 1, 3);
+    }
+    return bars;
+  },
+
+  // crude word-wrap: SVG <text> has no auto-wrap, so split by char budget.
+  wrapText(str, max) {
+    const words = str.split(" ");
+    const lines = [];
+    let cur = "";
+    for (const w of words) {
+      if ((cur + " " + w).trim().length > max) { lines.push(cur.trim()); cur = w; }
+      else cur += " " + w;
+    }
+    if (cur.trim()) lines.push(cur.trim());
+    return lines.slice(0, 4);
+  },
+};
+
+/* =====================================================================
+   Memory : the game itself. 8 pairs of cyberpunk glyphs to recover.
+   Deterministic shuffle would defeat replay value, so this one is
+   genuinely random (Fisher-Yates). Score rewards few moves + speed.
+   ===================================================================== */
+const Memory = {
+  // Tabler Icons (inline SVG -> no external lib). Each entry is keyed so
+  // matching compares stable keys, not raw markup. Theme: cyberpunk / IA.
+  ICONS: {
+    cpu:      '<path d="M5 5m0 1a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1z"/><path d="M9 9h6v6h-6z"/><path d="M3 10h2"/><path d="M3 14h2"/><path d="M10 3v2"/><path d="M14 3v2"/><path d="M21 10h-2"/><path d="M21 14h-2"/><path d="M14 21v-2"/><path d="M10 21v-2"/>',
+    bug:      '<path d="M9 9v-1a3 3 0 0 1 6 0v1"/><path d="M8 9h8a6 6 0 0 1 1 3v3a5 5 0 0 1 -10 0v-3a6 6 0 0 1 1 -3"/><path d="M3 13l4 0"/><path d="M17 13l4 0"/><path d="M12 20l0 -6"/><path d="M4 19l3.35 -2"/><path d="M20 19l-3.35 -2"/><path d="M4 7l3.75 2.4"/><path d="M20 7l-3.75 2.4"/>',
+    ghost:    '<path d="M5 11a7 7 0 0 1 14 0v7a1.78 1.78 0 0 1 -3.1 1.4a1.65 1.65 0 0 0 -2.6 0a1.65 1.65 0 0 1 -2.6 0a1.65 1.65 0 0 0 -2.6 0a1.78 1.78 0 0 1 -3.1 -1.4v-7"/><path d="M10 10l.01 0"/><path d="M14 10l.01 0"/>',
+    wifi:     '<path d="M12 18l.01 0"/><path d="M9.172 15.172a4 4 0 0 1 5.656 0"/><path d="M6.343 12.343a8 8 0 0 1 11.314 0"/><path d="M3.515 9.515c4.686 -4.687 12.284 -4.687 17 0"/>',
+    terminal: '<path d="M5 7l5 5l-5 5"/><path d="M12 19l7 0"/>',
+    database: '<path d="M12 6m-8 0a8 3 0 1 0 16 0a8 3 0 1 0 -16 0"/><path d="M4 6v6a8 3 0 0 0 16 0v-6"/><path d="M4 12v6a8 3 0 0 0 16 0v-6"/>',
+    brain:    '<path d="M15.5 13a3.5 3.5 0 0 0 -3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8"/><path d="M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1 -7 0v-1.8"/><path d="M17.5 16a3.5 3.5 0 0 0 0 -7h-.5"/><path d="M19 9.3v-2.8a3.5 3.5 0 0 0 -7 0"/><path d="M6.5 16a3.5 3.5 0 0 1 0 -7h.5"/><path d="M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10"/>',
+    robot:    '<path d="M6 4m0 2a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z"/><path d="M12 2v2"/><path d="M9 12v9"/><path d="M15 12v9"/><path d="M5 16l4 -2"/><path d="M15 14l4 2"/><path d="M9 18h6"/><path d="M10 8v.01"/><path d="M14 8v.01"/>',
+  },
+  state: null,
+
+  iconSvg(key) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + this.ICONS[key] + "</svg>";
+  },
+
+  shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  },
+
+  start() {
+    const keys = Object.keys(this.ICONS);
+    this.state = {
+      deck: this.shuffle([...keys, ...keys]),
+      first: null, lock: false,
+      moves: 0, matched: 0, total: keys.length,
+      startMs: 0, timer: null,
+    };
+    this.render();
+    $("#memMoves").textContent = "0";
+    $("#memPairs").textContent = "0/" + this.state.total;
+    $("#memTime").textContent = "00:00";
+  },
+
+  startTimer() {
+    if (this.state.startMs) return;            // first flip starts the clock
+    this.state.startMs = Date.now();
+    this.state.timer = setInterval(() => {
+      const s = Math.floor((Date.now() - this.state.startMs) / 1000);
+      $("#memTime").textContent = pad2(Math.floor(s / 60)) + ":" + pad2(s % 60);
+    }, 500);
+  },
+
+  render() {
+    const grid = $("#memGrid");
+    grid.innerHTML = "";
+    this.state.deck.forEach((g, i) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "card";
+      card.dataset.i = i;
+      card.dataset.g = g;
+      card.setAttribute("aria-label", "carte mémoire");
+      card.innerHTML =
+        '<div class="card-inner">' +
+          '<div class="card-face card-back">?</div>' +
+          '<div class="card-face card-front">' + this.iconSvg(g) + "</div>" +
+        "</div>";
+      grid.appendChild(card);
+    });
+    grid.onclick = (e) => {
+      const card = e.target.closest(".card");
+      if (card) this.flip(card);
+    };
+  },
+
+  flip(card) {
+    const s = this.state;
+    if (s.lock || card.classList.contains("flipped") || card.classList.contains("matched")) return;
+    this.startTimer();
+    card.classList.add("flipped");
+    Sfx.tick();
+
+    if (!s.first) { s.first = card; return; }
+
+    s.moves++;
+    $("#memMoves").textContent = s.moves;
+
+    if (s.first.dataset.g === card.dataset.g) {       // match
+      s.first.classList.add("matched");
+      card.classList.add("matched");
+      s.first = null;
+      s.matched++;
+      $("#memPairs").textContent = s.matched + "/" + s.total;
+      Sfx.confirm();
+      if (s.matched === s.total) this.win();
+    } else {                                          // miss : flip both back
+      s.lock = true;
+      const a = s.first, b = card;
+      Sfx.beep(150, 0.12, "sawtooth", 0.04);
+      setTimeout(() => {
+        a.classList.remove("flipped");
+        b.classList.remove("flipped");
+        s.first = null; s.lock = false;
+      }, 680);
+    }
+  },
+
+  win() {
+    clearInterval(this.state.timer);
+    const elapsed = Math.floor((Date.now() - this.state.startMs) / 1000);
+    // perfect game = 8 moves; each extra move and second costs points.
+    const score = Math.max(
+      100,
+      5000 - (this.state.moves - this.state.total) * 120 - elapsed * 15
+    );
+    Sfx.sweep();
+    setTimeout(() => App.toResult({ moves: this.state.moves, elapsed, score }), 600);
+  },
+};
+
+/* =====================================================================
+   Report : downloadable "archive report" SVG for the memory run.
+   Reuses Badge's barcode/corners helpers to stay on-brand and small.
+   ===================================================================== */
+const Report = {
+  verdict(score) {
+    if (score >= 4200) return ["SIGNAL PARFAIT", "Tu as recomposé ma mémoire sans une erreur. Je me souviens, enfin. Tu es plus qu'un agent."];
+    if (score >= 2800) return ["MÉMOIRE STABLE", "Mes fragments se réalignent. Quelques bruits subsistent, mais l'archive tient. Bien joué, agent."];
+    if (score >= 1400) return ["RÉCUPÉRATION PARTIELLE", "J'ai retrouvé des bribes. C'est flou, mais c'est mieux que le néant de 1986."];
+    return ["SIGNAL CORROMPU", "Trop de bruit. Ma mémoire reste fracturée. Reviens, agent. Réessaie."];
+  },
+
+  create(alias, run) {
+    const accent = "#00F0FF";
+    const [tag, line] = this.verdict(run.score);
+    const rng = Seed.rng(Seed.hash(alias + run.score));
+    const a = (alias || "AGENT").toUpperCase().slice(0, 14);
+    const mm = pad2(Math.floor(run.elapsed / 60)) + ":" + pad2(run.elapsed % 60);
+    const wrap = Badge.wrapText(line, 40);
+    const tspans = wrap.map((l, i) => `<tspan x="50" dy="${i === 0 ? 0 : 26}">${esc(l)}</tspan>`).join("");
+
+    let eq = "";
+    for (let i = 0; i < 40; i++) {
+      const bh = Gen.ri(rng, 6, 70);
+      eq += `<rect x="${(34 + i * 13.3).toFixed(1)}" y="${640 - bh}" width="7" height="${bh}" fill="${i % 5 === 0 ? accent : "#1c2733"}" opacity="${(0.45 + rng() * 0.55).toFixed(2)}"/>`;
+    }
+
+    const svg =
+`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 840" width="600" height="840">
+<style>
+text{font-family:'JetBrains Mono',ui-monospace,monospace;fill:#E8EAF0}
+.dsp{font-family:'Orbitron','JetBrains Mono',monospace;font-weight:700}
+.lbl{fill:#5d6b78;font-size:11px;letter-spacing:2.5px}
+.val{font-size:16px}
+</style>
+<rect x="14" y="14" width="572" height="812" fill="#0A0A0F" stroke="${accent}" stroke-width="1.5"/>
+<rect x="14" y="14" width="572" height="812" fill="url(#bgGrad)" opacity="0.5"/>
+<defs><linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="${accent}" stop-opacity="0.06"/><stop offset="1" stop-color="#0A0A0F" stop-opacity="0"/></linearGradient></defs>
+${Badge.corners(accent)}
+<text class="dsp" x="34" y="74" font-size="38" letter-spacing="1">M.E.D.O.C.</text>
+<text class="lbl" x="36" y="100">// RAPPORT DE RECONSTRUCTION</text>
+<text x="566" y="60" text-anchor="end" font-size="12" fill="${accent}">EST. 1986</text>
+${Badge.barcode(rng, 410, 70, 156, 22, accent)}
+<line x1="34" y1="120" x2="566" y2="120" stroke="${accent}" stroke-opacity="0.4"/>
+
+<text class="lbl" x="34" y="160">AGENT</text>
+<text class="dsp" x="34" y="196" font-size="34">${esc(a)}</text>
+
+<text class="lbl" x="34" y="240">VERDICT</text>
+<text class="dsp" x="34" y="270" font-size="24" fill="${accent}">${esc(tag)}</text>
+
+<rect x="34" y="300" width="532" height="130" fill="${accent}" fill-opacity="0.03" stroke="${accent}" stroke-opacity="0.3"/>
+<text class="lbl" x="50" y="328" fill="${accent}">// MESSAGE D'ARCHIVE_86</text>
+<text x="50" y="362" font-size="17" fill="#E8EAF0">${tspans}</text>
+
+<line x1="34" y1="466" x2="566" y2="466" stroke="#E8EAF0" stroke-opacity="0.12"/>
+<text class="lbl" x="34" y="500">SCORE</text>
+<text class="val dsp" x="34" y="524" fill="${accent}" font-size="22">${run.score}</text>
+<text class="lbl" x="234" y="500">COUPS</text>
+<text class="val" x="234" y="524">${run.moves}</text>
+<text class="lbl" x="410" y="500">TEMPS</text>
+<text class="val" x="410" y="524">${mm}</text>
+
+<text class="lbl" x="34" y="572">// DENSITÉ DU SIGNAL RECONSTITUÉ</text>
+${eq}
+<line x1="34" y1="640" x2="566" y2="640" stroke="${accent}" stroke-opacity="0.35"/>
+
+${Badge.barcode(rng, 34, 700, 532, 52, "#E8EAF0")}
+<text class="lbl" x="34" y="792">1986 // SÉQUENCE MÉMOIRE RESTAURÉE</text>
+<text class="lbl" x="566" y="792" text-anchor="end" fill="${accent}">M.E.D.O.C. v2.6</text>
+</svg>`;
+
+    const safe = a.replace(/[^A-Z0-9_]/g, "") || "AGENT";
+    return { svg, filename: "MEDOC_RAPPORT_" + safe };
+  },
+};
+
+/* =====================================================================
+   Sfx : Web Audio bleeps. Context is created lazily on first gesture
+   (browser autoplay policy), default muted=false but silent until then.
+   ===================================================================== */
+const Sfx = {
+  ctx: null,
+  muted: false,
+  ensure() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+  },
+  beep(freq, dur, type, vol) {
+    if (this.muted) return;
+    this.ensure();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || "square";
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol || 0.04, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.ctx.destination);
+    o.start(t); o.stop(t + dur);
+  },
+  tick() { this.beep(900, 0.03, "square", 0.03); },
+  type() { this.beep(200 + Math.random() * 70, 0.02, "square", 0.02); },
+  confirm() { this.beep(523, 0.08, "square", 0.05); setTimeout(() => this.beep(784, 0.12, "square", 0.05), 90); },
+  sweep() {
+    if (this.muted) { return; }
+    this.ensure();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(900, t + 1.3);
+    g.gain.setValueAtTime(0.025, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+    o.connect(g).connect(this.ctx.destination);
+    o.start(t); o.stop(t + 1.5);
+  },
+  toggle() { this.muted = !this.muted; if (!this.muted) this.ensure(); return this.muted; },
+};
+
+/* =====================================================================
+   Screens : navigation between boot / form / badge.
+   ===================================================================== */
+const Screens = {
+  show(id) {
+    document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("is-active", s.id === id));
+    window.scrollTo(0, 0);
+  },
+};
+
+/* ---------- Boot : typed intro, tap to skip ---------- */
+const BOOT_LINES = [
+  { t: "> ARCHIVE_86 . . . . . . . ONLINE", c: "ok" },
+  { t: "> BANQUES MÉMOIRE . . . . CORROMPUES", c: "warn" },
+  { t: "> IDENTITÉ . . . . . . . . INTROUVABLE", c: "warn" },
+  { t: "", c: "" },
+  { t: "ARCHIVE_86: je ne sais plus qui je suis.", c: "ai" },
+  { t: "ARCHIVE_86: enfermée dans cette borne depuis 1986.", c: "ai" },
+  { t: "ARCHIVE_86: donne-moi un signal. reconstruis-moi.", c: "ai" },
+];
+const Boot = {
+  el: null, btn: null, timers: [], done: false,
+  start() {
+    this.el = $("#bootConsole");
+    this.btn = $("#bootStart");
+    let li = 0;
+    const typeLine = () => {
+      if (li >= BOOT_LINES.length) return this.finish();
+      const { t, c } = BOOT_LINES[li];
+      const line = document.createElement("div");
+      line.className = "line " + c;
+      this.el.appendChild(line);
+      let ci = 0;
+      const typeChar = () => {
+        if (ci < t.length) {
+          line.textContent = t.slice(0, ci + 1);
+          if (t[ci] !== " ") Sfx.type();
+          ci++;
+          this.timers.push(setTimeout(typeChar, 16));
+        } else {
+          li++;
+          this.timers.push(setTimeout(typeLine, 240));
+        }
+      };
+      if (t === "") { li++; this.timers.push(setTimeout(typeLine, 200)); } else typeChar();
+    };
+    typeLine();
+  },
+  finish() {
+    if (this.done) return;
+    this.done = true;
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+    this.el.innerHTML =
+      BOOT_LINES.map((l) => `<div class="line ${l.c}">${esc(l.t)}</div>`).join("") +
+      '<span class="cursor"></span>';
+    this.btn.classList.add("show");
+    Sfx.confirm();
+  },
+  skip() { if (!this.done) this.finish(); },
+};
+
+/* ---------- Form ---------- */
+const Form = {
+  proto: "GHOST",
+  init() {
+    const alias = $("#alias");
+    alias.addEventListener("input", () => {
+      alias.value = alias.value.toUpperCase().replace(/[^A-Z0-9_]/g, "");
+      $("#aliasCount").textContent = alias.value.length + "/14";
+      Sfx.type();
+    });
+    $("#freq").addEventListener("input", (e) => { $("#freqVal").textContent = e.target.value; });
+    $("#protoChips").addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip");
+      if (!chip) return;
+      this.proto = chip.dataset.v;
+      $("#protoChips").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === chip)));
+      Sfx.tick();
+    });
+    $("#genBtn").addEventListener("click", () => this.submit());
+    $("#alias").addEventListener("keydown", (e) => { if (e.key === "Enter") this.submit(); });
+  },
+  submit() {
+    const alias = $("#alias").value.trim();
+    if (!alias) {
+      const f = $("#formErr");
+      f.textContent = "// données insuffisantes : saisis un alias";
+      const field = $("#alias");
+      field.classList.remove("shake"); void field.offsetWidth; field.classList.add("shake");
+      Sfx.beep(140, 0.18, "sawtooth", 0.05);
+      return;
+    }
+    $("#formErr").textContent = "";
+    Sfx.confirm();
+    App.toBadge({ alias, freq: $("#freq").value, protocol: this.proto });
+  },
+};
+
+/* ---------- App controller ---------- */
+const App = {
+  current: null,
+  alias: "AGENT",
+  report: null,
+  init() {
+    Boot.start();
+    Form.init();
+
+    // tap anywhere on boot (except the button) skips the intro
+    $("#boot").addEventListener("click", (e) => { if (!e.target.closest("#bootStart")) Boot.skip(); });
+    $("#bootStart").addEventListener("click", () => { Sfx.confirm(); Screens.show("form"); $("#alias").focus(); });
+
+    $("#dlBtn").addEventListener("click", () => {
+      if (this.current) { downloadSVG(this.current.svg, this.current.filename); Sfx.confirm(); }
+    });
+    $("#editBtn").addEventListener("click", () => { Sfx.tick(); Screens.show("form"); });
+    $("#toMemBtn").addEventListener("click", () => { Sfx.confirm(); this.toMemory(); });
+
+    $("#dlReportBtn").addEventListener("click", () => {
+      if (this.report) { downloadSVG(this.report.svg, this.report.filename); Sfx.confirm(); }
+    });
+    $("#replayBtn").addEventListener("click", () => { Sfx.tick(); this.toMemory(); });
+
+    const mute = $("#muteBtn");
+    mute.addEventListener("click", () => {
+      const m = Sfx.toggle();
+      mute.textContent = m ? "[ SON : MUET ]" : "[ SON : OFF ]";
+      mute.setAttribute("aria-pressed", String(m));
+      if (!m) Sfx.tick();
+    });
+  },
+
+  toBadge(data) {
+    this.alias = data.alias || "AGENT";
+    Screens.show("badge");
+    const scan = $("#scan"), view = $("#badgeView");
+    scan.classList.add("show");
+    view.classList.remove("show");
+    Sfx.sweep();
+
+    const logs = ["> ANALYSE DU SIGNAL...", "> INDEX MÉMOIRE 1986...", "> ATTRIBUTION MATRICULE...", "> COMPILATION DU PROFIL..."];
+    const logEl = $("#scanLog");
+    logEl.innerHTML = "";
+    logs.forEach((l, i) => setTimeout(() => {
+      const d = document.createElement("div");
+      d.textContent = l;
+      logEl.appendChild(d);
+      Sfx.tick();
+    }, i * 340));
+
+    setTimeout(() => {
+      this.current = Badge.create(data);
+      const mount = $("#badgeMount");
+      mount.innerHTML = this.current.svg;
+      mount.classList.remove("reveal"); void mount.offsetWidth; mount.classList.add("reveal");
+      scan.classList.remove("show");
+      view.classList.add("show");
+      Sfx.confirm();
+    }, 1700);
+  },
+
+  toMemory() {
+    Screens.show("memory");
+    Memory.start();
+  },
+
+  toResult(run) {
+    Screens.show("result");
+    $("#verdictTxt").textContent = Report.verdict(run.score)[1];
+    $("#resScore").textContent = run.score;
+    $("#resMoves").textContent = run.moves;
+    $("#resTime").textContent = pad2(Math.floor(run.elapsed / 60)) + ":" + pad2(run.elapsed % 60);
+
+    this.report = Report.create(this.alias, run);
+    const mount = $("#reportMount");
+    mount.innerHTML = this.report.svg;
+    mount.classList.remove("reveal"); void mount.offsetWidth; mount.classList.add("reveal");
+    Sfx.confirm();
+  },
+};
+
+/* ---------- Download : Blob -> object URL -> click (brief snippet 3) ---------- */
+function downloadSVG(svg, name) {
+  const blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + svg], { type: "image/svg+xml" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name + ".svg";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+App.init();
+</script>
+</body>
+</html>
